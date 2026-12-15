@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<meta name="theme-color" content="#0f1420">
+<title>Shaxsiy kabinet</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <button class="chat-pill" id="chatBtn" aria-label="Chatni tanlash">
+      <span class="chat-pill__icon">👥</span>
+      <span class="chat-pill__text" id="chatName">Yuklanmoqda…</span>
+      <span class="chat-pill__chev">⌄</span>
+    </button>
+    <div class="coin-pill" title="Coin">
+      <span>🪙</span><b id="coinTop">—</b>
+    </div>
+  </header>
+
+  <main class="view" id="view"></main>
+
+  <nav class="nav" id="nav">
+    <button class="nav__btn is-active" data-view="profile"><span>👤</span><i>Profil</i></button>
+    <button class="nav__btn" data-view="top"><span>🏆</span><i>TOP</i></button>
+    <button class="nav__btn" data-view="quests"><span>📋</span><i>Vazifa</i></button>
+    <button class="nav__btn" data-view="game"><span>❌</span><i>O'yin</i></button>
+    <button class="nav__btn" data-view="shop"><span>🛒</span><i>Do'kon</i></button>
+    <button class="nav__btn" data-view="more"><span>⋯</span><i>Yana</i></button>
+  </nav>
+</div>
+
+<div class="sheet hidden" id="sheet" role="dialog" aria-modal="true">
+  <div class="sheet__backdrop" data-close="1"></div>
+  <div class="sheet__card">
+    <div class="sheet__handle"></div>
+    <h3 class="sheet__title">Hamyonni tanlang</h3>
+    <p class="sheet__hint">Shaxsiy hamyon va siz a'zo bo'lgan guruhlar</p>
+    <div class="sheet__list" id="chatList"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<div class="boot" id="boot">
+  <div class="boot__logo">🎮</div>
+  <div class="boot__spinner"></div>
+  <p class="boot__text" id="bootText">Kabinet yuklanmoqda…</p>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

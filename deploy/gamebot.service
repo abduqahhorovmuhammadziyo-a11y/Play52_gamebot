@@ -1,0 +1,15 @@
+[Unit]
+Description=Telegram gamebot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=gamebot
+WorkingDirectory=/home/gamebot/gamebot
+ExecStart=/home/gamebot/gamebot/venv/bin/python main.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
