@@ -4,6 +4,7 @@
 Barcha raqamlar `economy` modulidan olinadi — shuning uchun ilova va bot
 buyruqlari (`/profil`, `/top`, `/vazifa`, `/bonus`, `/dokon`) bir xil qiymat ko'rsatadi.
 """
+import io
 import json
 import logging
 import time
@@ -17,7 +18,7 @@ import economy
 from database import db, ensure_user, get_coins
 from extras import group_until, is_group_premium, is_premium, left_text, premium_until
 from miniapp import auth, games
-from miniapp.schema import analytics_summary, record_event
+from miniapp.schema import analytics_summary, get_app_ad, record_event
 
 log = logging.getLogger(__name__)
 
@@ -102,7 +103,7 @@ async def error_mw(request, handler):
 @web.middleware
 async def auth_mw(request, handler):
     path = request.path
-    if path.startswith("/api/") and path not in ("/api/auth", "/api/config"):
+    if path.startswith("/api/") and path not in ("/api/auth", "/api/config", "/api/ad/image"):
         try:
             data = auth.read_token(request.headers.get("Authorization", ""))
             uid = int(data["uid"])
@@ -140,11 +141,16 @@ async def api_config(request):
             request.app["bot_username"] = username
         except Exception:
             pass
+    ad = get_app_ad()
+    ad_payload = None
+    if ad.get("image_file_id") and ad.get("link"):
+        ad_payload = {"image_url": f"/api/ad/image?v={ad.get('updated_ts',0)}", "link": ad.get("link"), "title": ad.get("title", "")}
     return _ok(
         bot_username=username,
         webapp_url=config.WEBAPP_URL,
         dev=bool(config.WEBAPP_DEV_UID),
         max_bet=config.BOT_MAX_BET,
+        ad=ad_payload,
     )
 
 
@@ -345,7 +351,7 @@ async def api_xo(request):
 async def api_xo_start(request):
     data = await _body(request)
     record_event(_uid(request), "xo")
-    res = games.start(_uid(request), _user(request), data.get("bet", 0))
+    res = games.start(_uid(request), _user(request), data.get("bet", 0), data.get("difficulty", "hard"))
     return _ok(**res) if res.get("ok") else _err(res.get("error", "Boshlanmadi."), 400, reason=res.get("reason"))
 
 
@@ -443,6 +449,34 @@ async def api_admin_analytics(request):
     return _ok(analytics=analytics_summary(days), server_time=int(time.time()))
 
 
+async def api_ad_image(request):
+    ad = get_app_ad()
+    file_id = ad.get("image_file_id")
+    if not file_id:
+        raise web.HTTPNotFound()
+    bot = request.app.get("bot")
+    if bot is None:
+        raise web.HTTPNotFound()
+    try:
+        tg_file = await bot.get_file(file_id)
+        buf = io.BytesIO()
+        await bot.download(tg_file, destination=buf)
+        data = buf.getvalue()
+    except Exception:
+        raise web.HTTPNotFound()
+    if not data:
+        raise web.HTTPNotFound()
+    # simple content type guess
+    ctype = "image/jpeg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        ctype = "image/png"
+    elif data[:3] == b"GIF":
+        ctype = "image/gif"
+    elif data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        ctype = "image/webp"
+    return web.Response(body=data, content_type=ctype, headers={"Cache-Control": "public, max-age=300"})
+
+
 def setup(app):
     app.middlewares.append(error_mw)
     app.middlewares.append(auth_mw)
@@ -481,3 +515,4 @@ def setup(app):
 
     app.router.add_post("/api/event", api_event)
     app.router.add_get("/api/admin/analytics", api_admin_analytics)
+    app.router.add_get("/api/ad/image", api_ad_image)

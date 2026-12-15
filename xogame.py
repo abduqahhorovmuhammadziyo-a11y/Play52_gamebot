@@ -8,6 +8,12 @@ import random
 
 LINES = ((0, 1, 2), (3, 4, 5), (6, 7, 8), (0, 3, 6), (1, 4, 7), (2, 5, 8), (0, 4, 8), (2, 4, 6))
 
+DIFFICULTIES = {
+    "easy": {"label": "Oson", "emoji": "🙂", "mistake": 0.55, "reward_mul": 0.6},
+    "medium": {"label": "O'rtacha", "emoji": "😐", "mistake": 0.18, "reward_mul": 1.0},
+    "hard": {"label": "Qiyin", "emoji": "🔥", "mistake": 0.0, "reward_mul": 1.5},
+}
+
 
 def winner(board):
     """0 — ❌ yutdi, 1 — ⭕ yutdi, None — hali tugamagan."""
@@ -39,8 +45,18 @@ def score(board, player, depth=0):
     return max(scores) if player == 1 else min(scores)
 
 
-def bot_cell(board):
-    """Bot uchun eng yaxshi katak (yutish, to'sish yoki markaz)."""
+def bot_cell(board, difficulty="hard"):
+    """Bot yurishi. difficulty: easy/medium/hard."""
+    difficulty = difficulty if difficulty in DIFFICULTIES else "hard"
+    empties = [i for i, c in enumerate(board) if c is None]
+    if not empties:
+        return None
+
+    mistake = DIFFICULTIES[difficulty]["mistake"]
+    if difficulty != "hard" and random.random() < mistake:
+        # Oson/o'rtacha: ba'zan ataylab tasodifiy yuradi (lekin 100% axmoq emas).
+        return random.choice(empties)
+
     best, cells = -99, []
     for i, c in enumerate(board):
         if c is None:

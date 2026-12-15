@@ -15,6 +15,7 @@ from state import admin_state, known_groups
 from utils import fmt
 from v3 import panel_extra
 from game_addons import get_ad_badge, set_ad_badge
+from miniapp.schema import clear_app_ad, get_app_ad, set_app_ad
 
 router = Router()
 
@@ -22,6 +23,7 @@ router = Router()
 def _clear_ad_state():
     admin_state.pop("mode", None)
     admin_state.pop("ad", None)
+    admin_state.pop("app_ad", None)
 
 
 def panel_text():
@@ -45,10 +47,11 @@ def panel_text():
 
 def panel_kb():
     kb = InlineKeyboardBuilder()
-    kb.button(text="📢 Reklama yuborish", callback_data="ad:new")
-    kb.button(text="🏷 Reklama tugmasini o'zgartirish (5k+)", callback_data="ad:badge")
-    kb.button(text="👥 Guruhlar ro'yxati", callback_data="ad:groups")
-    kb.button(text="🔄 Yangilash", callback_data="ad:refresh")
+    kb.button(text="?? Reklama yuborish", callback_data="ad:new")
+    kb.button(text="?? O'yin reklama tugmasi (5k+)", callback_data="ad:badge")
+    kb.button(text="?? Mini App reklama", callback_data="ad:appad")
+    kb.button(text="?? Guruhlar ro'yxati", callback_data="ad:groups")
+    kb.button(text="?? Yangilash", callback_data="ad:refresh")
     kb.adjust(1)
     return kb.as_markup()
 
@@ -78,11 +81,36 @@ async def cb_admin(cb: CallbackQuery, bot: Bot):
     if action == "badge":
         admin_state["mode"] = "badge"
         kb = InlineKeyboardBuilder()
-        kb.button(text="❌ Bekor qilish", callback_data="ad:cancel")
+        kb.button(text="? Bekor qilish", callback_data="ad:cancel")
         await cb.message.answer(
-            f"🏷 Hozirgi matn: <b>{html.escape(get_ad_badge())}</b>\nYangi matnni yuboring (masalan: 10k+):",
+            f"?? Hozirgi matn: <b>{html.escape(get_ad_badge())}</b>\nYangi matnni yuboring (masalan: 10k+):",
             reply_markup=kb.as_markup(),
         )
+        return await cb.answer()
+
+    if action == "appad":
+        cur = get_app_ad()
+        admin_state["mode"] = "appad_img"
+        admin_state["app_ad"] = {}
+        kb = InlineKeyboardBuilder()
+        if cur.get("image_file_id") and cur.get("link"):
+            kb.button(text="?? Hozirgi reklamani o'chirish", callback_data="ad:appad_clear")
+        kb.button(text="? Bekor qilish", callback_data="ad:cancel")
+        kb.adjust(1)
+        status = "bor" if cur.get("image_file_id") and cur.get("link") else "yo'q"
+        await cb.message.answer(
+            "?? <b>Mini App reklama</b>\n\n"
+            f"Hozirgi reklama: <b>{status}</b>\n"
+            f"Link: {html.escape(cur.get('link') or '?')}\n\n"
+            "1/2: Mini App tepasida chiqadigan <b>rasmni</b> yuboring (photo).",
+            reply_markup=kb.as_markup(),
+        )
+        return await cb.answer()
+
+    if action == "appad_clear":
+        clear_app_ad()
+        _clear_ad_state()
+        await cb.message.answer("? Mini App reklamasi o'chirildi.", reply_markup=panel_kb())
         return await cb.answer()
 
     if action == "new":
@@ -151,28 +179,61 @@ async def ad_mode(m: Message) -> bool:
         m.from_user
         and m.from_user.id == config.ADMIN_ID
         and m.chat.type == "private"
-        and admin_state.get("mode") in ("ad", "badge")
+        and admin_state.get("mode") in ("ad", "badge", "appad_img", "appad_link")
         and not (m.text or "").startswith("/")
     )
 
 
 @router.message(ad_mode)
 async def on_ad_message(m: Message):
-    if admin_state.get("mode") == "badge":
+    mode = admin_state.get("mode")
+    if mode == "badge":
         val = (m.text or "").strip()
         if not val:
             return await m.reply("Matn yuboring.")
         set_ad_badge(val)
         _clear_ad_state()
-        return await m.reply(f"✅ Yangilandi: <b>Reklama. {html.escape(get_ad_badge())}</b>", reply_markup=panel_kb())
+        return await m.reply(f"? Yangilandi: <b>Reklama. {html.escape(get_ad_badge())}</b>", reply_markup=panel_kb())
+
+    if mode == "appad_img":
+        photo = m.photo[-1].file_id if m.photo else None
+        if not photo:
+            kb = InlineKeyboardBuilder()
+            kb.button(text="? Bekor qilish", callback_data="ad:cancel")
+            return await m.reply("?? Iltimos, rasm (photo) yuboring.", reply_markup=kb.as_markup())
+        admin_state.setdefault("app_ad", {})["image_file_id"] = photo
+        admin_state["mode"] = "appad_link"
+        kb = InlineKeyboardBuilder()
+        kb.button(text="? Bekor qilish", callback_data="ad:cancel")
+        return await m.reply(
+            "2/2: Endi rasm bosilganda ochiladigan <b>silka</b> yuboring.\n"
+            "Masalan: https://t.me/kanal yoki https://example.com",
+            reply_markup=kb.as_markup(),
+        )
+
+    if mode == "appad_link":
+        link = (m.text or "").strip()
+        if not (link.startswith("http://") or link.startswith("https://") or link.startswith("tg://")):
+            kb = InlineKeyboardBuilder()
+            kb.button(text="? Bekor qilish", callback_data="ad:cancel")
+            return await m.reply("? Silka noto'g'ri. https:// yoki tg:// bilan boshlansin.", reply_markup=kb.as_markup())
+        data = admin_state.get("app_ad") or {}
+        image_file_id = data.get("image_file_id", "")
+        if not image_file_id:
+            _clear_ad_state()
+            return await m.reply("Xatolik: rasm topilmadi. Qaytadan /panel dan boshlang.")
+        set_app_ad(image_file_id=image_file_id, link=link, title="Mini App reklama")
+        _clear_ad_state()
+        return await m.reply("? Mini App reklamasi saqlandi. Endi ilova tepasida ko'rinadi.", reply_markup=panel_kb())
+
     admin_state["mode"] = "confirm"
     admin_state["ad"] = (m.chat.id, m.message_id)
     n = len(ad_chats())
     kb = InlineKeyboardBuilder()
-    kb.button(text=f"✅ Yuborish ({n} ta guruh)", callback_data="ad:go")
-    kb.button(text="❌ Bekor qilish", callback_data="ad:cancel")
+    kb.button(text=f"? Yuborish ({n} ta guruh)", callback_data="ad:go")
+    kb.button(text="? Bekor qilish", callback_data="ad:cancel")
     kb.adjust(1)
     await m.reply(
-        f"📢 Shu xabar <b>{n}</b> ta guruhga yuboriladi. Tasdiqlaysizmi?",
+        f"?? Shu xabar <b>{n}</b> ta guruhga yuboriladi. Tasdiqlaysizmi?",
         reply_markup=kb.as_markup(),
     )

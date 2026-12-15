@@ -488,3 +488,50 @@ b { font-weight: 700; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
 }
+
+/* ---------------------------------------------------------------- ad banner */
+.ad-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  text-decoration: none;
+  color: inherit;
+  box-shadow: var(--shadow);
+}
+.ad-banner.hidden { display: none; }
+.ad-banner img {
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  object-fit: cover;
+  flex: 0 0 64px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.ad-banner__meta { flex: 1; min-width: 0; }
+.ad-banner__tag {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--hint);
+  text-transform: uppercase;
+  letter-spacing: .4px;
+  margin-bottom: 4px;
+}
+.ad-banner__title {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ad-banner__open {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--link);
+  white-space: nowrap;
+}

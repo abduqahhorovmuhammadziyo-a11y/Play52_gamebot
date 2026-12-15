@@ -51,11 +51,26 @@ CREATE TABLE IF NOT EXISTS v5_ref_rewards(
     user_id INTEGER, milestone INTEGER, ts INTEGER,
     PRIMARY KEY(user_id, milestone)
 );
+CREATE TABLE IF NOT EXISTS app_ads(
+    id INTEGER PRIMARY KEY CHECK(id=1),
+    image_file_id TEXT DEFAULT '',
+    link TEXT DEFAULT '',
+    title TEXT DEFAULT '',
+    updated_ts INTEGER DEFAULT 0
+);
 """
 
 
 def init(conn):
     conn.executescript(SCHEMA)
+    # eski bazalarni yangilash
+    for sql in (
+        "ALTER TABLE app_xo ADD COLUMN difficulty TEXT DEFAULT 'hard'",
+    ):
+        try:
+            conn.execute(sql)
+        except Exception:
+            pass
     conn.commit()
 
 
@@ -93,3 +108,35 @@ def analytics_summary(days=30):
         "days": [{"day": r["day"], "opens": int(r["c"]), "users": int(r["u"])} for r in by_day],
         "kinds": [{"kind": r["kind"], "count": int(r["c"]), "users": int(r["u"])} for r in by_kind],
     }
+
+
+def get_app_ad():
+    from database import db
+
+    r = db("SELECT image_file_id, link, title, updated_ts FROM app_ads WHERE id=1").fetchone()
+    if not r:
+        return {"image_file_id": "", "link": "", "title": "", "updated_ts": 0}
+    return {
+        "image_file_id": r["image_file_id"] or "",
+        "link": r["link"] or "",
+        "title": r["title"] or "",
+        "updated_ts": int(r["updated_ts"] or 0),
+    }
+
+
+def set_app_ad(image_file_id="", link="", title=""):
+    import time
+    from database import db
+
+    db(
+        "INSERT INTO app_ads(id,image_file_id,link,title,updated_ts) VALUES(1,?,?,?,?) "
+        "ON CONFLICT(id) DO UPDATE SET image_file_id=excluded.image_file_id, link=excluded.link, "
+        "title=excluded.title, updated_ts=excluded.updated_ts",
+        (image_file_id or "", (link or "").strip(), (title or "").strip(), int(time.time())),
+    )
+
+
+def clear_app_ad():
+    from database import db
+
+    db("DELETE FROM app_ads WHERE id=1")

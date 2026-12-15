@@ -223,13 +223,21 @@ async def cb_play(cb: CallbackQuery, bot: Bot):
 
     if act == "bot":
         from handlers.rps import start_tqq
-        from handlers.xo import start_xo
+        from handlers.xo import xo_diff_pick_kb
 
         if kind == "tqq":
             err = await start_tqq(bot, cb.message.chat.id, cb.from_user, 0, vs_bot=True)
-        else:
-            err = await start_xo(bot, cb.message.chat.id, cb.from_user, 0, vs_bot=True)
-        return await cb.answer(err or "🎮 O'yin boshlandi!", show_alert=bool(err))
+            return await cb.answer(err or "🎮 O'yin boshlandi!", show_alert=bool(err))
+
+        await _edit(
+            cb,
+            "❌⭕ <b>X-O</b>\n\nQiyinlikni tanlang:\n"
+            "🙂 Oson — bot ko'proq xato qiladi, yutsangiz kamroq coin\n"
+            "😐 O'rtacha — muvozanatli\n"
+            "🔥 Qiyin — bot kuchli, yutsangiz ko'proq coin",
+            xo_diff_pick_kb(0),
+        )
+        return await cb.answer()
 
     if act == "friend":
         await _edit(cb, friend_text(kind), friend_kb(kind))

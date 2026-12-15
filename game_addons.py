@@ -109,6 +109,11 @@ async def log_new_bot_user(bot: Bot, user, raw_args: str = ""):
         return
     existed = db("SELECT 1 FROM bot_users WHERE user_id=?", (user.id,)).fetchone()
     if existed:
+        # Profil ma'lumotlarini yangilab qo'yamiz, lekin "yangi foydalanuvchi" deb yubormaymiz.
+        db(
+            "UPDATE bot_users SET name=?, username=? WHERE user_id=?",
+            (user.full_name, user.username or "", user.id),
+        )
         return
 
     src_id = 0
@@ -131,11 +136,14 @@ async def log_new_bot_user(bot: Bot, user, raw_args: str = ""):
         src_title = f"Havola orqali ({html.escape(arg[:30])})"
 
     now_ts = int(time.time())
-    db(
+    cur = db(
         "INSERT OR IGNORE INTO bot_users(user_id, name, username, source_chat_id, source_title, joined_ts) "
         "VALUES(?,?,?,?,?,?)",
         (user.id, user.full_name, user.username or "", src_id, src_title, now_ts),
     )
+    # Agar boshqa joyda parallel yozilgan bo'lsa, xabar yubormaymiz.
+    if getattr(cur, "rowcount", 0) != 1:
+        return
     # 1/2/3-kunlik eslatmalar (onboarding): birinchi xabar ONBOARD_FIRST_DELAY dan keyin
     db(
         "INSERT OR IGNORE INTO onboard(user_id, step, next_ts, blocked) VALUES(?,?,?,0)",

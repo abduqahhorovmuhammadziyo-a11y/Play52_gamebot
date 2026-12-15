@@ -66,26 +66,36 @@ def _public(uid):
             "status": "idle",
             "board": ["-"] * 9,
             "bet": 0,
+            "difficulty": "hard",
             "result": "",
             "you_won": None,
             "turn": None,
             "max_bet": MAX_BET,
             "coins": get_coins(uid, uid),
+            "difficulties": xogame.DIFFICULTIES,
         }
     board = _load(row["board"])
     status = row["status"] or "idle"
     won = True if status == "won" else (False if status in ("lost", "cancelled") else None)
+    try:
+        diff = (row["difficulty"] or "hard")
+    except Exception:
+        diff = "hard"
+    if diff not in xogame.DIFFICULTIES:
+        diff = "hard"
     return {
         "status": status,
         "board": [
             "-" if c is None else ("x" if c == 0 else "o") for c in board
         ],
         "bet": int(row["bet"] or 0),
+        "difficulty": diff,
         "result": row["result"] or "",
         "you_won": won,
         "turn": "you" if status == "playing" else None,
         "max_bet": MAX_BET,
         "coins": get_coins(uid, uid),
+        "difficulties": xogame.DIFFICULTIES,
     }
 
 
@@ -104,13 +114,16 @@ def state(uid, user=None):
     return _public(uid)
 
 
-def start(uid, user, bet):
+def start(uid, user, bet, difficulty="hard"):
     """Yangi o'yin ochadi. Faol o'yin bo'lsa uni qaytaradi (davom ettirish uchun)."""
     uid = int(uid)
     try:
         bet = int(bet or 0)
     except (TypeError, ValueError):
         return {"ok": False, "reason": "bad", "error": "Stavka noto'g'ri."}
+    difficulty = (difficulty or "hard").lower()
+    if difficulty not in xogame.DIFFICULTIES:
+        difficulty = "hard"
     if bet < 0 or bet > MAX_BET:
         return {"ok": False, "reason": "bet", "error": f"Stavka 0 dan {MAX_BET} 🪙 gacha bo'lishi mumkin."}
     ensure_user(uid, user)
@@ -126,11 +139,11 @@ def start(uid, user, bet):
         }
     now = int(time.time())
     db(
-        "INSERT INTO app_xo(user_id,board,bet,status,result,created,updated) "
-        "VALUES(?,?,?,'playing','',?,?) "
+        "INSERT INTO app_xo(user_id,board,bet,status,result,created,updated,difficulty) "
+        "VALUES(?,?,?,'playing','',?,?,?) "
         "ON CONFLICT(user_id) DO UPDATE SET board=excluded.board, bet=excluded.bet, "
-        "status='playing', result='', created=excluded.created, updated=excluded.updated",
-        (uid, "---------", bet, now, now),
+        "status='playing', result='', created=excluded.created, updated=excluded.updated, difficulty=excluded.difficulty",
+        (uid, "---------", bet, now, now, difficulty),
     )
     return {"ok": True, "resumed": False, "game": state(uid)}
 
@@ -142,16 +155,47 @@ def _get_playing(uid):
     return row
 
 
+
+
+def _win_text(row):
+    bet = int(row["bet"] or 0) if row else 0
+    diff = "hard"
+    if row:
+        try:
+            diff = (row["difficulty"] or "hard")
+        except Exception:
+            diff = "hard"
+    if diff not in xogame.DIFFICULTIES:
+        diff = "hard"
+    mul = float(xogame.DIFFICULTIES[diff]["reward_mul"])
+    if bet > 0:
+        bonus = int(round(bet * mul))
+        if mul == 1.0:
+            return f"?? Siz yutdingiz! +{bet} ?? (stavka qaytdi)."
+        return f"?? Siz yutdingiz! +{bonus} ?? (qiyinlik: {xogame.DIFFICULTIES[diff]['label']})."
+    return "?? Siz yutdingiz!"
 def _settle(uid, board, status, result):
     """Pul va o'yin holatini BITTA tranzaksiyada yakunlaydi."""
     gid = _gid(uid)
     row = _raw(uid)
     bet = int(row["bet"] or 0) if row else 0
     held = _escrow_amount(uid)
+    diff = "hard"
+    if row:
+        try:
+            diff = (row["difficulty"] or "hard")
+        except Exception:
+            diff = "hard"
+    if diff not in xogame.DIFFICULTIES:
+        diff = "hard"
+    mul = float(xogame.DIFFICULTIES[diff]["reward_mul"])
+
     if status == "won":
+        # Qiyinlikka qarab mukofot: oson kamroq, qiyin ko'proq.
+        bonus = int(round(bet * mul))
         DB.execute(
             "UPDATE users SET coins=coins+? WHERE chat_id=? AND user_id=?",
-            (held + bet, uid, uid),
+            (held + bonus, uid, uid),
         )
     elif status == "draw":
         if held:
@@ -198,21 +242,27 @@ def move(uid, cell):
     if board[cell] is not None:
         return {"ok": False, "reason": "busy", "error": "Bu katak band."}
 
-    # Odam har doim ❌ (birinchi yuradi).
+    # Odam har doim ? (birinchi yuradi).
     board[cell] = 0
     if xogame.winner(board) == 0:
-        return {"ok": True, "game": _settle(uid, board, "won", "🎉 Siz yutdingiz! Stavka 2 barobar qaytdi.")}
+        return {"ok": True, "game": _settle(uid, board, "won", _win_text(row))}
     if xogame.full(board):
-        return {"ok": True, "game": _settle(uid, board, "draw", "🤝 Durang. Stavka qaytarildi.")}
+        return {"ok": True, "game": _settle(uid, board, "draw", "?? Durang. Stavka qaytarildi.")}
 
-    bot_cell = xogame.bot_cell(board)
+    try:
+        diff = (row["difficulty"] or "hard")
+    except Exception:
+        diff = "hard"
+    if diff not in xogame.DIFFICULTIES:
+        diff = "hard"
+    bot_cell = xogame.bot_cell(board, diff)
     if bot_cell is None:
-        return {"ok": True, "game": _settle(uid, board, "draw", "🤝 Durang. Stavka qaytarildi.")}
+        return {"ok": True, "game": _settle(uid, board, "draw", "?? Durang. Stavka qaytarildi.")}
     board[bot_cell] = 1
     if xogame.winner(board) == 1:
-        return {"ok": True, "game": _settle(uid, board, "lost", "🤖 Bot yutdi. Omadingiz keyingi o'yinda!")}
+        return {"ok": True, "game": _settle(uid, board, "lost", "?? Bot yutdi. Omadingiz keyingi o'yinda!")}
     if xogame.full(board):
-        return {"ok": True, "game": _settle(uid, board, "draw", "🤝 Durang. Stavka qaytarildi.")}
+        return {"ok": True, "game": _settle(uid, board, "draw", "?? Durang. Stavka qaytarildi.")}
 
     db(
         "UPDATE app_xo SET board=?, updated=? WHERE user_id=?",
