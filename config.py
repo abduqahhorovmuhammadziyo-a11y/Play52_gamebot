@@ -29,7 +29,8 @@ DB_PATH = os.getenv("DB_PATH") or str(BASE_DIR / "bot.db")
 # Aiohttp server bot jarayonida ishga tushadi. Telegram WebApp tugmasi WEBAPP_URL ga ochiladi.
 WEBAPP_ENABLED = os.getenv("WEBAPP_ENABLED", "1").strip().lower() not in ("0", "off", "false", "no")
 WEBAPP_HOST = os.getenv("WEBAPP_HOST", "0.0.0.0").strip() or "0.0.0.0"
-WEBAPP_PORT = _int("WEBAPP_PORT", 8080)
+# Railway/hosting PORT ni beradi; lokalda WEBAPP_PORT ishlatiladi.
+WEBAPP_PORT = _int("PORT", _int("WEBAPP_PORT", 8080))
 WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip().rstrip("/")
 WEBAPP_AUTH_MAX_AGE = _int("WEBAPP_AUTH_MAX_AGE", 86400)  # initData necha soniya amal qiladi
 WEBAPP_SESSION_TTL = _int("WEBAPP_SESSION_TTL", 86400)  # ilova sessiyasi (soniya)
