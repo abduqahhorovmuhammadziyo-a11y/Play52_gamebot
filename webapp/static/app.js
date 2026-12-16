@@ -464,7 +464,8 @@
         ${c === "x" ? "?" : c === "o" ? "?" : ""}</button>`;
     }).join("");
 
-    const diff = g.difficulty || state.xoDifficulty || 'hard';
+    const serverDiff = g.difficulty || "hard";
+    const diff = g.status === "playing" ? serverDiff : (state.xoDifficulty || serverDiff);
     state.xoDifficulty = diff;
     const diffName = {easy:'Oson', medium:"O'rtacha", hard:'Qiyin'}[diff] || 'Qiyin';
     const diffEmoji = {easy:'??', medium:'??', hard:'??'}[diff] || '??';
