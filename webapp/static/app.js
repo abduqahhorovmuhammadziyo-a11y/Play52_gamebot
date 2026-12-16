@@ -31,13 +31,13 @@
 
   const KIND_NAMES = {
     mafia: "🎭 Mafia",
-    taxt: "🏰 Taxt",
-    xo: "❌ X-O",
-    rps: "? TQQ",
+    taxt: "👑 Taxt",
+    xo: "❌⭕ X-O",
+    rps: "✊ TQQ",
     quiz: "🧠 Viktorina",
     kino: "🎬 Kino",
   };
-  const MODE_NAMES = { bot: "🤖 bot", friend: "👥 do'st", solo: "👤 yakka" };
+  const MODE_NAMES = { bot: "🤖 bot", friend: "👥 do'st", solo: "🧍 yakka" };
   const MEDALS = ["🥇", "🥈", "🥉"];
 
   class ApiError extends Error {
@@ -461,46 +461,46 @@
     const board = (g.board || []).map((c, i) => {
       const cls = c === "x" ? "x" : c === "o" ? "o" : "";
       return `<button class="cell ${cls}${c !== "-" ? " is-filled" : ""}" ${g.status === "playing" ? `data-act="xo-cell" data-cell="${i}"` : "disabled"}>
-        ${c === "x" ? "?" : c === "o" ? "?" : ""}</button>`;
+        ${c === "x" ? "✕" : c === "o" ? "◯" : ""}</button>`;
     }).join("");
 
     const diff = g.difficulty || state.xoDifficulty || 'hard';
     state.xoDifficulty = diff;
     const diffName = {easy:'Oson', medium:"O'rtacha", hard:'Qiyin'}[diff] || 'Qiyin';
-    const diffEmoji = {easy:'??', medium:'??', hard:'??'}[diff] || '??';
+    const diffEmoji = {easy:'🙂', medium:'😐', hard:'🔥'}[diff] || '🔥';
     const rewardMul = {easy:0.6, medium:1.0, hard:1.5}[diff] || 1.0;
     const potential = Math.round((Number(state.xoBet)||0) * rewardMul);
 
     let status = "";
     if (g.status === "playing") {
-      status = `<div class="xo-status">Sizning yurishingiz ? <b>?</b> ? ${diffEmoji} ${esc(diffName)}${g.bet ? ` ? stavka ${fmt(g.bet)} ??` : ""}</div>`;
-    } else if (g.status === "won") status = `<div class="xo-result win">?? G'alaba! ${g.bet ? `+${fmt(Math.round(g.bet * rewardMul))} ??` : "Yutdingiz!"}</div>`;
-    else if (g.status === "lost") status = `<div class="xo-result lose">?? Mag'lubiyat${g.bet ? ` ? -${fmt(g.bet)} ??` : ""}</div>`;
-    else if (g.status === "draw") status = `<div class="xo-result draw">?? Durang ? stavka qaytarildi</div>`;
+      status = `<div class="xo-status">Sizning yurishingiz · <b>✕</b> · ${diffEmoji} ${esc(diffName)}${g.bet ? ` · stavka ${fmt(g.bet)} 🪙` : ""}</div>`;
+    } else if (g.status === "won") status = `<div class="xo-result win">🎉 G'alaba! ${g.bet ? `+${fmt(Math.round(g.bet * rewardMul))} 🪙` : "Yutdingiz!"}</div>`;
+    else if (g.status === "lost") status = `<div class="xo-result lose">😕 Mag'lubiyat${g.bet ? ` · -${fmt(g.bet)} 🪙` : ""}</div>`;
+    else if (g.status === "draw") status = `<div class="xo-result draw">🤝 Durang · stavka qaytarildi</div>`;
     else if (g.status === "cancelled") status = `<div class="xo-result draw">${esc(g.result || "O'yin bekor qilindi")}</div>`;
     else status = `<div class="xo-status">Botga qarshi X-O. Qiyinlikni tanlang va boshlang.</div>`;
 
     const finishLine = g.status === "playing"
-      ? `<button class="btn btn--danger btn--block" data-act="xo-resign">?? Taslim bo'lish${g.bet ? " (stavka yo'qoladi)" : ""}</button>`
+      ? `<button class="btn btn--danger btn--block" data-act="xo-resign">🏳️ Taslim bo'lish${g.bet ? " (stavka yo'qoladi)" : ""}</button>`
       : "";
 
     const bets = [0, 10, 25, 50, 100].filter((b) => b <= g.max_bet);
     const diffBtns = [
-      {k:'easy', e:'??', t:'Oson', m:'x0.6'},
-      {k:'medium', e:'??', t:"O'rtacha", m:'x1.0'},
-      {k:'hard', e:'??', t:'Qiyin', m:'x1.5'},
+      {k:'easy', e:'🙂', t:'Oson', m:'x0.6'},
+      {k:'medium', e:'😐', t:"O'rtacha", m:'x1.0'},
+      {k:'hard', e:'🔥', t:'Qiyin', m:'x1.5'},
     ].map((d) => `<button class="chip${diff === d.k ? " is-active" : ""}" data-act="xo-diff" data-diff="${d.k}">${d.e} ${d.t} (${d.m})</button>`).join("");
 
     const betRow = g.status === "playing" ? "" : `
       <div class="card">
         <div class="split" style="margin-bottom:10px"><b>Qiyinlik</b><span class="muted small">bot kuchi</span></div>
         <div class="bet-row">${diffBtns}</div>
-        <div class="split" style="margin:14px 0 10px"><b>Stavka</b><span class="muted small">koin: ${fmt(coins)} ??</span></div>
+        <div class="split" style="margin:14px 0 10px"><b>Stavka</b><span class="muted small">koin: ${fmt(coins)} 🪙</span></div>
         <div class="bet-row">
-          ${bets.map((b) => `<button class="chip${state.xoBet === b ? " is-active" : ""}" data-act="xo-bet" data-bet="${b}">${b === 0 ? "Bepul" : fmt(b) + " ??"}</button>`).join("")}
+          ${bets.map((b) => `<button class="chip${state.xoBet === b ? " is-active" : ""}" data-act="xo-bet" data-bet="${b}">${b === 0 ? "Bepul" : fmt(b) + " 🪙"}</button>`).join("")}
         </div>
-        <button class="btn btn--block" style="margin-top:14px" data-act="xo-start">?? O'yinni boshlash</button>
-        <p class="muted small" style="margin-top:10px;text-align:center">${state.xoBet > 0 ? `Yutsangiz: +${fmt(potential)} ?? (${diffName})` : `Mashq rejimi (${diffName})`} ? Maks stavka ${g.max_bet} ??</p>
+        <button class="btn btn--block" style="margin-top:14px" data-act="xo-start">▶️ O'yinni boshlash</button>
+        <p class="muted small" style="margin-top:10px;text-align:center">${state.xoBet > 0 ? `Yutsangiz: +${fmt(potential)} 🪙 (${diffName})` : `Mashq rejimi (${diffName})`} · Maks stavka ${g.max_bet} 🪙</p>
       </div>`;
 
     return `
