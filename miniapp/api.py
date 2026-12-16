@@ -18,7 +18,7 @@ import economy
 from database import db, ensure_user, get_coins
 from extras import group_until, is_group_premium, is_premium, left_text, premium_until
 from miniapp import auth, games
-from miniapp.schema import analytics_summary, get_app_ad, record_event
+from miniapp.schema import analytics_summary, get_app_ad, get_app_ads, record_event
 
 log = logging.getLogger(__name__)
 
@@ -141,16 +141,24 @@ async def api_config(request):
             request.app["bot_username"] = username
         except Exception:
             pass
-    ad = get_app_ad()
-    ad_payload = None
-    if ad.get("image_file_id") and ad.get("link"):
-        ad_payload = {"image_url": f"/api/ad/image?v={ad.get('updated_ts',0)}", "link": ad.get("link"), "title": ad.get("title", "")}
+    ads = []
+    for ad in get_app_ads(20):
+        if not ad.get("image_file_id") or not ad.get("link"):
+            continue
+        ads.append({
+            "id": ad.get("id", 0),
+            "image_url": f"/api/ad/image?id={ad.get('id',0)}&v={ad.get('updated_ts',0)}",
+            "link": ad.get("link"),
+            "title": ad.get("title", ""),
+        })
+    ad_payload = ads[0] if ads else None
     return _ok(
         bot_username=username,
         webapp_url=config.WEBAPP_URL,
         dev=bool(config.WEBAPP_DEV_UID),
         max_bet=config.BOT_MAX_BET,
         ad=ad_payload,
+        ads=ads,
     )
 
 
@@ -450,7 +458,12 @@ async def api_admin_analytics(request):
 
 
 async def api_ad_image(request):
-    ad = get_app_ad()
+    ad_id = request.query.get("id")
+    try:
+        ad_id = int(ad_id) if ad_id not in (None, "") else None
+    except ValueError:
+        ad_id = None
+    ad = get_app_ad(ad_id)
     file_id = ad.get("image_file_id")
     if not file_id:
         raise web.HTTPNotFound()
