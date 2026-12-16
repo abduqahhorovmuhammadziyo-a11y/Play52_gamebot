@@ -461,7 +461,7 @@
     const board = (g.board || []).map((c, i) => {
       const cls = c === "x" ? "x" : c === "o" ? "o" : "";
       return `<button class="cell ${cls}${c !== "-" ? " is-filled" : ""}" ${g.status === "playing" ? `data-act="xo-cell" data-cell="${i}"` : "disabled"}>
-        ${c === "x" ? "✕" : c === "o" ? "◯" : ""}</button>`;
+        ${c === "x" ? "X" : c === "o" ? "O" : ""}</button>`;
     }).join("");
 
     const serverDiff = g.difficulty || "hard";
@@ -735,7 +735,12 @@
     }
     if (action === "xo-diff") {
       state.xoDifficulty = el.dataset.diff || "hard";
-      if (state.game) view.innerHTML = gameHtml(state.game);
+      if (state.game) {
+        view.innerHTML = gameHtml(state.game);
+        paintFromCache();
+      } else {
+        await refreshGame();
+      }
       haptic("light");
       return;
     }
