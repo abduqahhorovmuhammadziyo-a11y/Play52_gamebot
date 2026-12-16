@@ -27,6 +27,7 @@ from extras import (
 from utils import is_admin
 from game_addons import get_ad_badge, set_ad_badge
 from database import DB
+from miniapp.schema import analytics_summary, clear_app_ad, set_app_ad, get_app_ad, get_app_ads, add_app_ad, delete_app_ad
 
 # Ad matni uchun jadval
 DB.execute("CREATE TABLE IF NOT EXISTS meta_ad(key TEXT PRIMARY KEY, value TEXT)")
@@ -57,6 +58,8 @@ class AdminStates(StatesGroup):
     autoad_text_wait = State()
     gamead_text_wait = State()
     ad_url_wait = State()
+    app_ad_photo_wait = State()
+    app_ad_link_wait = State()
     contest_wait = State()
     coin_wait = State()
     premium_wait = State()
@@ -907,6 +910,142 @@ async def cb_gamead_off(cb: CallbackQuery):
     await cb_gamead(cb, None) # Yangilash
 
 
+
+
+# =====================================================================
+# MINI ILOVA REKLAMASI (tepada almashinadigan banner)
+# =====================================================================
+def _app_ads_text():
+    ads = get_app_ads(20)
+    lines = ["?? <b>Mini ilova reklamalari</b>\n",
+             "Bu reklamalar mini ilovada tepada (shaxsiy hamyon yonida) almashib turadi.",
+             "Rasm ustiga bosilganda foydalanuvchi berilgan linkka o'tadi.\n"]
+    if not ads:
+        lines.append("Hozircha reklama yo'q.")
+    else:
+        lines.append(f"Faol reklamalar: <b>{len(ads)}</b>\n")
+        for i, a in enumerate(ads, 1):
+            title = esc(a.get('title') or 'Reklama')
+            link = esc(a.get('link') or '')
+            lines.append(f"{i}. <b>{title}</b>\n   ID: <code>{a.get('id')}</code>\n   {link}")
+    lines.append("\nYangi reklama: avval rasm yuboring, keyin link yuboring.")
+    return "\n".join(lines)
+
+
+def _app_ads_kb():
+    kb = InlineKeyboardBuilder()
+    kb.button(text="? Reklama qo'shish", callback_data="adm:appad_add")
+    kb.button(text="?? Reklama o'chirish", callback_data="adm:appad_delmenu")
+    kb.button(text="?? Hammasini tozalash", callback_data="adm:appad_clear")
+    kb.button(text="?? Orqaga", callback_data="adm:main")
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+@router.callback_query(F.data == "adm:appad")
+async def cb_appad(cb: CallbackQuery, state: FSMContext):
+    if not await check_admin(cb): return
+    await state.clear()
+    try:
+        await cb.message.edit_text(_app_ads_text(), reply_markup=_app_ads_kb(), disable_web_page_preview=True)
+    except Exception:
+        await cb.message.answer(_app_ads_text(), reply_markup=_app_ads_kb(), disable_web_page_preview=True)
+    await cb.answer()
+
+
+@router.callback_query(F.data == "adm:appad_add")
+async def cb_appad_add(cb: CallbackQuery, state: FSMContext):
+    if not await check_admin(cb): return
+    await state.set_state(AdminStates.app_ad_photo_wait)
+    await state.update_data(app_ad_photo="")
+    kb = InlineKeyboardBuilder()
+    kb.button(text="? Bekor qilish", callback_data="adm:appad")
+    kb.adjust(1)
+    await cb.message.answer(
+        "?? <b>Yangi mini ilova reklamasi</b>\n\n"
+        "1/2. Reklama <b>rasmini</b> yuboring (foto sifatida).\n"
+        "Keyingi qadamda link so'raladi.",
+        reply_markup=kb.as_markup()
+    )
+    await cb.answer()
+
+
+@router.message(AdminStates.app_ad_photo_wait)
+async def process_appad_photo(m: Message, state: FSMContext):
+    if not await check_admin(m): return
+    if not m.photo:
+        return await m.answer("Iltimos, reklama rasmini <b>foto</b> ko'rinishida yuboring.")
+    file_id = m.photo[-1].file_id
+    await state.update_data(app_ad_photo=file_id)
+    await state.set_state(AdminStates.app_ad_link_wait)
+    await m.answer(
+        "2/2. Endi reklama <b>linkini</b> yuboring.\n\n"
+        "Masalan: <code>https://t.me/kanal</code> yoki <code>https://example.com</code>\n"
+        "Bekor qilish: /bekor"
+    )
+
+
+@router.message(AdminStates.app_ad_link_wait)
+async def process_appad_link(m: Message, state: FSMContext):
+    if not await check_admin(m): return
+    link = (m.text or "").strip()
+    if not (link.startswith("http://") or link.startswith("https://") or link.startswith("tg://")):
+        return await m.answer("Link noto'g'ri. http://, https:// yoki tg:// bilan boshlansin.")
+    data = await state.get_data()
+    photo = data.get("app_ad_photo") or ""
+    if not photo:
+        await state.clear()
+        return await m.answer("Rasm topilmadi. Qaytadan boshlang.", reply_markup=_app_ads_kb())
+    ad_id = add_app_ad(photo, link, "Hamkor taklif")
+    await state.clear()
+    await m.answer(
+        f"? Reklama qo'shildi (ID: <code>{ad_id}</code>).\n"
+        "Mini ilovada reklama almashib ko'rinadi (Railway deploy yangilangach).",
+        reply_markup=_app_ads_kb()
+    )
+
+
+@router.callback_query(F.data == "adm:appad_delmenu")
+async def cb_appad_delmenu(cb: CallbackQuery, state: FSMContext):
+    if not await check_admin(cb): return
+    ads = get_app_ads(20)
+    if not ads:
+        await cb.answer("O'chirish uchun reklama yo'q.", show_alert=True)
+        return
+    kb = InlineKeyboardBuilder()
+    for a in ads:
+        title = (a.get('title') or 'Reklama')[:20]
+        kb.button(text=f"?? {a['id']} ? {title}", callback_data=f"adm:appad_del:{a['id']}")
+    kb.button(text="?? Orqaga", callback_data="adm:appad")
+    kb.adjust(1)
+    await cb.message.edit_text("Qaysi reklamani o'chiramiz?", reply_markup=kb.as_markup())
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("adm:appad_del:"))
+async def cb_appad_del(cb: CallbackQuery, state: FSMContext):
+    if not await check_admin(cb): return
+    try:
+        ad_id = int(cb.data.split(":")[-1])
+    except Exception:
+        return await cb.answer("Xato ID", show_alert=True)
+    delete_app_ad(ad_id)
+    await cb.answer("O'chirildi")
+    try:
+        await cb.message.edit_text(_app_ads_text(), reply_markup=_app_ads_kb(), disable_web_page_preview=True)
+    except Exception:
+        await cb.message.answer(_app_ads_text(), reply_markup=_app_ads_kb(), disable_web_page_preview=True)
+
+
+@router.callback_query(F.data == "adm:appad_clear")
+async def cb_appad_clear(cb: CallbackQuery, state: FSMContext):
+    if not await check_admin(cb): return
+    clear_app_ad()
+    await cb.answer("Hammasi tozalandi", show_alert=True)
+    try:
+        await cb.message.edit_text(_app_ads_text(), reply_markup=_app_ads_kb(), disable_web_page_preview=True)
+    except Exception:
+        await cb.message.answer(_app_ads_text(), reply_markup=_app_ads_kb(), disable_web_page_preview=True)
 # =====================================================================
 # MAJBURIY OBUNA (KANALLAR)
 # =====================================================================
