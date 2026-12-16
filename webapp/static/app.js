@@ -33,7 +33,7 @@
     mafia: "🎭 Mafia",
     taxt: "🏰 Taxt",
     xo: "❌ X-O",
-    rps: "✂️ TQQ",
+    rps: "? TQQ",
     quiz: "🧠 Viktorina",
     kino: "🎬 Kino",
   };
@@ -495,7 +495,7 @@
       <div class="card">
         <div class="split" style="margin-bottom:10px"><b>Qiyinlik</b><span class="muted small">bot kuchi</span></div>
         <div class="bet-row">${diffBtns}</div>
-        <div class="split" style="margin:14px 0 10px"><b>Stavka</b><span class="muted small">koin: ${fmt(coins)}</span></div>
+        <div class="split" style="margin:14px 0 10px"><b>Stavka</b><span class="muted small">koin: ${fmt(coins)} ??</span></div>
         <div class="bet-row">
           ${bets.map((b) => `<button class="chip${state.xoBet === b ? " is-active" : ""}" data-act="xo-bet" data-bet="${b}">${b === 0 ? "Bepul" : fmt(b) + " ??"}</button>`).join("")}
         </div>
