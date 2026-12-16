@@ -281,6 +281,12 @@ async def test_api():
 
 
 def main():
+    # Windows konsolida emoji chiqarishda UnicodeEncodeError bo'lmasin
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
     schema_init(DB)
     test_auth()
     test_economy()
