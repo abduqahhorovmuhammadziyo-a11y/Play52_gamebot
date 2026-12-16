@@ -25,6 +25,9 @@
     shopCat: "title",
     topDays: 1,
     ad: null,
+    ads: [],
+    adIndex: 0,
+    adTimer: null,
     wheelAngle: 0,
     timer: null,
   };
@@ -161,20 +164,57 @@
 
   // -------------------------------------------------------------------- auth
 
-  function renderAd(ad) {
-    state.ad = ad || null;
+  function stopAdRotation() {
+    if (state.adTimer) { clearInterval(state.adTimer); state.adTimer = null; }
+  }
+
+  function paintAd(index) {
     const el = document.getElementById('adBanner');
     if (!el) return;
-    if (!ad || !ad.image_url || !ad.link) {
+    const ads = Array.isArray(state.ads) ? state.ads.filter((a) => a && a.image_url && a.link) : [];
+    state.ads = ads;
+    if (!ads.length) {
+      state.ad = null;
       el.classList.add('hidden');
       return;
     }
+    state.adIndex = ((index % ads.length) + ads.length) % ads.length;
+    const ad = ads[state.adIndex];
+    state.ad = ad;
+    el.classList.add('is-switching');
     el.href = ad.link;
     const img = document.getElementById('adBannerImg');
     if (img) img.src = ad.image_url;
     const t = document.getElementById('adBannerTitle');
     if (t) t.textContent = ad.title || 'Hamkor taklif';
+    const dots = document.getElementById('adDots');
+    if (dots) {
+      dots.innerHTML = ads.length > 1
+        ? ads.map((_, i) => `<span class="ad-banner__dot${i === state.adIndex ? ' is-active' : ''}"></span>`).join('')
+        : '';
+    }
     el.classList.remove('hidden');
+    setTimeout(() => el.classList.remove('is-switching'), 180);
+  }
+
+  function startAdRotation() {
+    stopAdRotation();
+    if (!state.ads || state.ads.length <= 1) return;
+    state.adTimer = setInterval(() => {
+      if (document.hidden) return;
+      paintAd((state.adIndex || 0) + 1);
+    }, 4500);
+  }
+
+  function renderAd(payload) {
+    let ads = [];
+    if (Array.isArray(payload)) ads = payload;
+    else if (payload && Array.isArray(payload.ads)) ads = payload.ads;
+    else if (payload && payload.ad) ads = [payload.ad];
+    else if (payload && payload.image_url) ads = [payload];
+    state.ads = ads.filter((a) => a && a.image_url && a.link);
+    paintAd(0);
+    startAdRotation();
   }
 
   async function loadConfig() {
@@ -182,7 +222,7 @@
       const res = await api('/api/config');
       if (res.bot_username) state.botUsername = res.bot_username;
       if (res.max_bet) state.maxBet = res.max_bet;
-      renderAd(res.ad);
+      renderAd(res.ads && res.ads.length ? res.ads : res.ad);
     } catch (_) { /* non-critical */ }
   }
   async function authenticate() {
