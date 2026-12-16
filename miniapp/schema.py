@@ -58,6 +58,15 @@ CREATE TABLE IF NOT EXISTS app_ads(
     title TEXT DEFAULT '',
     updated_ts INTEGER DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS app_ads_list(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    image_file_id TEXT DEFAULT '',
+    link TEXT DEFAULT '',
+    title TEXT DEFAULT '',
+    active INTEGER DEFAULT 1,
+    sort INTEGER DEFAULT 0,
+    updated_ts INTEGER DEFAULT 0
+);
 """
 
 
@@ -71,6 +80,18 @@ def init(conn):
             conn.execute(sql)
         except Exception:
             pass
+    # migrate old single ad -> list
+    try:
+        row = conn.execute("SELECT image_file_id, link, title, updated_ts FROM app_ads WHERE id=1").fetchone()
+        cnt = conn.execute("SELECT COUNT(*) c FROM app_ads_list").fetchone()
+        has = int(cnt["c"] if cnt else 0)
+        if row and not has and (row["image_file_id"] or row["link"]):
+            conn.execute(
+                "INSERT INTO app_ads_list(image_file_id, link, title, active, sort, updated_ts) VALUES(?,?,?,?,?,?)",
+                (row["image_file_id"] or "", row["link"] or "", row["title"] or "", 1, 0, int(row["updated_ts"] or 0)),
+            )
+    except Exception:
+        pass
     conn.commit()
 
 
@@ -110,33 +131,86 @@ def analytics_summary(days=30):
     }
 
 
-def get_app_ad():
+def get_app_ads(limit=20):
     from database import db
 
-    r = db("SELECT image_file_id, link, title, updated_ts FROM app_ads WHERE id=1").fetchone()
+    rows = db(
+        "SELECT id, image_file_id, link, title, updated_ts, active, sort "
+        "FROM app_ads_list WHERE active=1 ORDER BY sort ASC, id DESC LIMIT ?",
+        (max(1, min(int(limit or 20), 50)),),
+    ).fetchall()
+    out = []
+    for r in rows:
+        if not (r["image_file_id"] or r["link"]):
+            continue
+        out.append({
+            "id": int(r["id"]),
+            "image_file_id": r["image_file_id"] or "",
+            "link": r["link"] or "",
+            "title": r["title"] or "",
+            "updated_ts": int(r["updated_ts"] or 0),
+            "active": int(r["active"] or 0),
+            "sort": int(r["sort"] or 0),
+        })
+    return out
+
+
+def get_app_ad(ad_id=None):
+    """Backward-compat: return one active ad (latest) or by id."""
+    from database import db
+
+    if ad_id is not None:
+        r = db("SELECT id,image_file_id,link,title,updated_ts,active,sort FROM app_ads_list WHERE id=?", (int(ad_id),)).fetchone()
+    else:
+        r = db("SELECT id,image_file_id,link,title,updated_ts,active,sort FROM app_ads_list WHERE active=1 ORDER BY sort ASC, id DESC LIMIT 1").fetchone()
+        if not r:
+            # legacy fallback
+            r = db("SELECT 1 as id,image_file_id,link,title,updated_ts,1 as active,0 as sort FROM app_ads WHERE id=1").fetchone()
     if not r:
-        return {"image_file_id": "", "link": "", "title": "", "updated_ts": 0}
+        return {"id": 0, "image_file_id": "", "link": "", "title": "", "updated_ts": 0, "active": 0, "sort": 0}
     return {
+        "id": int(r["id"] or 0),
         "image_file_id": r["image_file_id"] or "",
         "link": r["link"] or "",
         "title": r["title"] or "",
         "updated_ts": int(r["updated_ts"] or 0),
+        "active": int(r["active"] or 0),
+        "sort": int(r["sort"] or 0),
     }
 
 
-def set_app_ad(image_file_id="", link="", title=""):
+def add_app_ad(image_file_id="", link="", title=""):
     import time
     from database import db
 
-    db(
-        "INSERT INTO app_ads(id,image_file_id,link,title,updated_ts) VALUES(1,?,?,?,?) "
-        "ON CONFLICT(id) DO UPDATE SET image_file_id=excluded.image_file_id, link=excluded.link, "
-        "title=excluded.title, updated_ts=excluded.updated_ts",
-        (image_file_id or "", (link or "").strip(), (title or "").strip(), int(time.time())),
+    cur = db(
+        "INSERT INTO app_ads_list(image_file_id,link,title,active,sort,updated_ts) VALUES(?,?,?,?,?,?)",
+        (image_file_id or "", (link or "").strip(), (title or "").strip(), 1, int(time.time()), int(time.time())),
     )
+    return int(cur.lastrowid)
+
+
+def set_app_ad(image_file_id="", link="", title=""):
+    """Backward-compat: replace single-ad slot by adding/replacing first active ad."""
+    import time
+    from database import db
+
+    row = db("SELECT id FROM app_ads_list WHERE active=1 ORDER BY sort ASC, id DESC LIMIT 1").fetchone()
+    if row:
+        db(
+            "UPDATE app_ads_list SET image_file_id=?, link=?, title=?, updated_ts=?, active=1 WHERE id=?",
+            (image_file_id or "", (link or "").strip(), (title or "").strip(), int(time.time()), int(row["id"])),
+        )
+        return int(row["id"])
+    return add_app_ad(image_file_id, link, title)
+
+
+def delete_app_ad(ad_id):
+    from database import db
+    db("DELETE FROM app_ads_list WHERE id=?", (int(ad_id),))
 
 
 def clear_app_ad():
     from database import db
-
+    db("DELETE FROM app_ads_list")
     db("DELETE FROM app_ads WHERE id=1")
