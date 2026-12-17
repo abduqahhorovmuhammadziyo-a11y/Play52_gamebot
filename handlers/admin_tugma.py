@@ -77,7 +77,7 @@ def main_menu_kb():
     kb.button(text="📊 Statistika", callback_data="adm:stats")
     kb.button(text="📈 Haftalik hisobot", callback_data="adm:weeklyrep")
     kb.button(text="👥 Guruhlar", callback_data="adm:groups:0")
-    kb.button(text="👤 Foydalanuvchilar", callback_data="adm:users:0")
+    kb.button(text="👤 Foydalanuvchilar", callback_data="adm:users:bot:0")
     kb.button(text="💎 Premium / Pro berish", callback_data="adm:grant")
     kb.button(text="🚫 Bloklash", callback_data="adm:blocks:0")
     kb.button(text="📢 Rassilka (guruhlarga)", callback_data="adm:bcast")
@@ -88,14 +88,19 @@ def main_menu_kb():
     kb.button(text="🎮 O'yin oxiridagi matn", callback_data="adm:gamead")
     kb.button(text="📢 Avto-Reklama (o'yinlarda)", callback_data="adm:autoad")
     kb.button(text="🌸 Avto-Anime Viktorina", callback_data="adm:anime")
+    kb.button(text="?? Mini ilova reklama", callback_data="adm:appad")
     kb.button(text="💾 Baza nusxasi", callback_data="adm:backup")
-    kb.adjust(2, 2, 2, 2, 2, 2, 2, 1)
+    kb.adjust(2, 2, 2, 2, 2, 2, 2, 2)
     return kb.as_markup()
 
 async def main_menu_text():
     from blocking import count_blocked
 
     users = db("SELECT COUNT(DISTINCT user_id) c FROM users").fetchone()["c"]
+    try:
+        bot_users = db("SELECT COUNT(*) c FROM bot_users").fetchone()["c"]
+    except Exception:
+        bot_users = 0
     groups = db("SELECT COUNT(*) c FROM groups").fetchone()["c"]
     p_users = db("SELECT COUNT(*) c FROM premium_users WHERE until > strftime('%s','now')").fetchone()["c"]
     p_groups = db("SELECT COUNT(*) c FROM premium_groups WHERE until > strftime('%s','now')").fetchone()["c"]
@@ -411,25 +416,53 @@ async def cb_group_week(cb: CallbackQuery, bot: Bot):
 @router.callback_query(F.data.startswith("adm:users:"))
 async def cb_users(cb: CallbackQuery):
     if not await check_admin(cb): return
-    page = int(cb.data.split(":")[2])
+    parts = cb.data.split(":")
+    source = parts[2] if len(parts) > 3 else "bot"
+    page = int(parts[3] if len(parts) > 3 else parts[2])
     limit, offset = 10, page * 10
-    rows = db("SELECT user_id, MAX(name) as name FROM users GROUP BY user_id ORDER BY MAX(rowid) DESC LIMIT ? OFFSET ?", (limit, offset)).fetchall()
-    total = db("SELECT COUNT(DISTINCT user_id) c FROM users").fetchone()["c"]
-    
+
+    if source == "all":
+        rows = db(
+            "SELECT user_id, MAX(name) as name FROM users GROUP BY user_id ORDER BY MAX(rowid) DESC LIMIT ? OFFSET ?",
+            (limit, offset),
+        ).fetchall()
+        total = db("SELECT COUNT(DISTINCT user_id) c FROM users").fetchone()["c"]
+        title = "?? Barcha foydalanuvchilar (guruh+bot)"
+    else:
+        source = "bot"
+        rows = db(
+            "SELECT user_id, name, username, source_title, joined_ts FROM bot_users ORDER BY joined_ts DESC LIMIT ? OFFSET ?",
+            (limit, offset),
+        ).fetchall()
+        total = db("SELECT COUNT(*) c FROM bot_users").fetchone()["c"]
+        title = "?? Botdan foydalanuvchilar"
+
     kb = InlineKeyboardBuilder()
-    text = f"👤 <b>Foydalanuvchilar</b> ({offset+1}-{offset+len(rows)} / {total})\n\n"
+    text = f"<b>{title}</b> ({offset+1}-{min(offset+len(rows), total)} / {total})\n\n"
+    if source == "bot":
+        text += "<i>Bu ro'yxat botga /start bosgan odamlar. Qayta /start bossalar ham yangi yozuv qo'shilmaydi.</i>\n\n"
+
     for r in rows:
-        is_prem = is_premium(r["user_id"])
-        icon = "💎" if is_prem else "👤"
-        kb.button(text=f"{icon} {esc(r['name'])[:25]}", callback_data=f"adm:u_info:{r['user_id']}")
+        uid = int(r["user_id"])
+        is_prem = is_premium(uid)
+        icon = "??" if is_prem else "??"
+        name = (r["name"] or str(uid)).strip()
+        label = f"{icon} {name[:25]}"
+        kb.button(text=label, callback_data=f"adm:u_info:{uid}")
+
     kb.adjust(1)
-    
     nav = []
-    if page > 0: nav.append(InlineKeyboardButton(text="⬅️ Oldingi", callback_data=f"adm:users:{page-1}"))
-    if offset + limit < total: nav.append(InlineKeyboardButton(text="Keyingi ➡️", callback_data=f"adm:users:{page+1}"))
+    if page > 0: nav.append(InlineKeyboardButton(text="?? Oldingi", callback_data=f"adm:users:{source}:{page-1}"))
+    if offset + limit < total: nav.append(InlineKeyboardButton(text="Keyingi ??", callback_data=f"adm:users:{source}:{page+1}"))
     if nav: kb.row(*nav)
-    kb.row(InlineKeyboardButton(text="🔎 @username / ID bo'yicha izlash", callback_data="adm:find"))
-    kb.row(InlineKeyboardButton(text="⬅️ Menyu", callback_data="adm:main"))
+
+    # source switch
+    if source == "bot":
+        kb.row(InlineKeyboardButton(text="?? Guruh+bot barcha userlar", callback_data="adm:users:all:0"))
+    else:
+        kb.row(InlineKeyboardButton(text="?? Faqat bot start bosganlar", callback_data="adm:users:bot:0"))
+    kb.row(InlineKeyboardButton(text="?? @username / ID bo'yicha izlash", callback_data="adm:find"))
+    kb.row(InlineKeyboardButton(text="?? Menyu", callback_data="adm:main"))
     try: await cb.message.edit_text(text, reply_markup=kb.as_markup())
     except Exception: swallow()
     await cb.answer()
@@ -469,7 +502,7 @@ def _user_view(uid: int):
     else:
         kb.button(text="🚫 Bloklash", callback_data=f"adm:blocku:{uid}")
     kb.button(text="✉️ Xabar yuborish", url=f"tg://user?id={uid}")
-    kb.button(text="⬅️ Orqaga", callback_data="adm:users:0")
+    kb.button(text="⬅️ Orqaga", callback_data="adm:users:bot:0")
     kb.adjust(1)
     return text, kb.as_markup()
 
