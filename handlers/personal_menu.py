@@ -40,16 +40,18 @@ import v3
 # =====================================================================
 # PASTKI TUGMALAR (REPLY KEYBOARD)
 # =====================================================================
-def main_reply_kb():
+def main_reply_kb(user_id: int | None = None):
     kb = [
-        [KeyboardButton(text="➕ Botni guruhga qo'shish")],
-        [KeyboardButton(text="🎮 O'yinlar"), KeyboardButton(text="📊 Profilim")],
-        [KeyboardButton(text="👥 Referal"), KeyboardButton(text="👑 Premium (VIP)")],
-        [KeyboardButton(text="❤️ Jufftini topish"), KeyboardButton(text="💖 Yurakchalarim")],
-        [KeyboardButton(text="👤 Men haqimda"), KeyboardButton(text="📝 Maqtovlar")],
-        [KeyboardButton(text="⚙️ Guruhimni sozlash")],
-        [KeyboardButton(text="🆘 Yordam / Qo'llab-quvvatlash")],
+        [KeyboardButton(text="? Botni guruhga qo'shish")],
+        [KeyboardButton(text="?? O'yinlar"), KeyboardButton(text="?? Profilim")],
+        [KeyboardButton(text="?? Referal"), KeyboardButton(text="?? Premium (VIP)")],
+        [KeyboardButton(text="?? Jufftini topish"), KeyboardButton(text="?? Yurakchalarim")],
+        [KeyboardButton(text="?? Men haqimda"), KeyboardButton(text="?? Maqtovlar")],
+        [KeyboardButton(text="?? Guruhimni sozlash")],
+        [KeyboardButton(text="? Yordam / Qo'llab-quvvatlash")],
     ]
+    if user_id and int(user_id) == int(getattr(config, "ADMIN_ID", 0) or 0):
+        kb.append([KeyboardButton(text="?? Admin panel")])
     return ReplyKeyboardMarkup(keyboard=kb, resize_keyboard=True)
 
 # =====================================================================
@@ -64,7 +66,7 @@ START_TEXT = (
 
 async def send_start_menu(bot: Bot, chat_id: int):
     """Lichkada to'liq start menyusini yuboradi (obunadan keyin ham ishlatiladi)."""
-    await bot.send_message(chat_id, START_TEXT, reply_markup=main_reply_kb())
+    await bot.send_message(chat_id, START_TEXT, reply_markup=main_reply_kb(chat_id))
 
 
 @router.message(CommandStart(), F.chat.type == "private")
@@ -492,3 +494,10 @@ async def process_admin_reply(m: Message, state: FSMContext, bot: Bot):
         await m.answer("✅ Javobingiz foydalanuvchiga yuborildi.")
     except Exception as e:
         await m.answer(f"❌ Xatolik: {e}")
+
+@router.message(F.text == "?? Admin panel", F.chat.type == "private")
+async def btn_admin_panel(m: Message):
+    if m.from_user.id != config.ADMIN_ID:
+        return
+    from handlers.admin_tugma import main_menu_kb, main_menu_text
+    await m.answer(await main_menu_text(), reply_markup=main_menu_kb())
