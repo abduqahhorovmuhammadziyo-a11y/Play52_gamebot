@@ -105,12 +105,12 @@ CAPTCHA_TIMEOUT = 120  # soniya, yangi a'zo captchani yechmasa guruhdan chiqaril
 
 # ------------------------------------------------------------------- 📋 kunlik vazifalar
 QUEST_GAMES_TARGET = 3  # boshqa odamlar bilan nechta o'yin
-QUEST_GAMES_REWARD = 30
+QUEST_GAMES_REWARD = 20
 QUEST_QUIZ_TARGET = 2  # nechta to'g'ri viktorina javobi
-QUEST_QUIZ_REWARD = 30
+QUEST_QUIZ_REWARD = 15
 QUEST_MSG_TARGET = 20  # nechta xabar (faollik bali beradigan)
-QUEST_MSG_REWARD = 20
-QUEST_ALL_BONUS = 40  # uchalasi bajarilsa qo'shimcha mukofot
+QUEST_MSG_REWARD = 10
+QUEST_ALL_BONUS = 20  # uchalasi bajarilsa qo'shimcha mukofot
 
 
 # ------------------------------------------------ 🏰 Mafiya: Taxtlar o'yini
