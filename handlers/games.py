@@ -136,21 +136,37 @@ async def on_poll_answer(pa: PollAnswer, bot: Bot):
     if time.time() - info["ts"] > config.QUIZ_OPEN + 5:  # vaqt tugagan
         return
     ensure_user(info["chat"], pa.user)
-    if use_limit(info["chat"], pa.user.id, "quiz", config.QUIZ_DAILY_REWARDS) is None:
-        return  # bugungi mukofot limiti tugagan (javob baribir to'g'ri)
+    left = use_limit(info["chat"], pa.user.id, "quiz", config.QUIZ_DAILY_REWARDS)
+    if left is None:
+        # Limit tugagan: statistika yozilsin, lekin coin berilmasin.
+        try:
+            stat_add(info["chat"], pa.user.id, "quiz", plays=1, wins=1)
+            if info.get("kind") == "kino":
+                stat_add(info["chat"], pa.user.id, "kino", plays=1, wins=1)
+            quest_add(info["chat"], pa.user.id, "quiz")
+            from v3 import house_add
+            house_add(info["chat"], pa.user.id, config.HOUSE_QUIZ_POINTS)
+        except Exception:
+            logging.exception("Viktorina statistikasi yozilmadi (limit)")
+        await bot.send_message(
+            info["chat"],
+            f"? {display(info['chat'], pa.user)} to'g'ri javob berdi!\n"
+            f"?? Bugungi viktorina mukofoti limiti tugadi ({config.QUIZ_DAILY_REWARDS}/{config.QUIZ_DAILY_REWARDS}). Coin endi berilmaydi."
+        )
+        return
     add_coins(info["chat"], pa.user.id, 10)
     try:  # statistika, vazifa va yutuqlar uchun (o'yinni hech qachon buzmasin)
         stat_add(info["chat"], pa.user.id, "quiz", plays=1, wins=1)
         if info.get("kind") == "kino":
             stat_add(info["chat"], pa.user.id, "kino", plays=1, wins=1)
         quest_add(info["chat"], pa.user.id, "quiz")
-        from v3 import house_add  # 🏰 uylar jangi
-
+        from v3 import house_add
         house_add(info["chat"], pa.user.id, config.HOUSE_QUIZ_POINTS)
     except Exception:
         logging.exception("Viktorina statistikasi yozilmadi")
     await bot.send_message(
-        info["chat"], f"✅ {display(info['chat'], pa.user)} to'g'ri javob berdi! +10 🪙"
+        info["chat"],
+        f"? {display(info['chat'], pa.user)} to'g'ri javob berdi! +10 ?? (qolgan mukofot: {left})"
     )
 
 
