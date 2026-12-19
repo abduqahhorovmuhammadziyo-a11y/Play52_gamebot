@@ -168,53 +168,127 @@
     if (state.adTimer) { clearInterval(state.adTimer); state.adTimer = null; }
   }
 
-  function paintAd(index) {
-    const el = document.getElementById('adBanner');
-    if (!el) return;
-    const ads = Array.isArray(state.ads) ? state.ads.filter((a) => a && a.image_url && a.link) : [];
-    state.ads = ads;
-    if (!ads.length) {
-      state.ad = null;
-      el.classList.add('hidden');
-      return;
-    }
-    state.adIndex = ((index % ads.length) + ads.length) % ads.length;
-    const ad = ads[state.adIndex];
-    state.ad = ad;
-    el.classList.add('is-switching');
-    el.href = ad.link;
-    const img = document.getElementById('adBannerImg');
-    if (img) img.src = ad.image_url;
-    const t = document.getElementById('adBannerTitle');
-    if (t) t.textContent = ad.title || 'Hamkor taklif';
-    const dots = document.getElementById('adDots');
-    if (dots) {
-      dots.innerHTML = ads.length > 1
-        ? ads.map((_, i) => `<span class="ad-banner__dot${i === state.adIndex ? ' is-active' : ''}"></span>`).join('')
-        : '';
-    }
-    el.classList.remove('hidden');
-    setTimeout(() => el.classList.remove('is-switching'), 180);
+  function heroSlideCount() {
+    const track = document.getElementById('heroTrack');
+    return track ? track.children.length : 0;
+  }
+
+  function setHeroSlide(index, opts = {}) {
+    const track = document.getElementById('heroTrack');
+    const carousel = document.getElementById('heroCarousel');
+    if (!track || !carousel) return;
+    const total = track.children.length;
+    if (total <= 0) return;
+    state.adIndex = ((index % total) + total) % total;
+    track.style.transform = `translateX(-${state.adIndex * 100}%)`;
+    carousel.querySelectorAll('[data-hero-dot]').forEach((dot, i) => {
+      dot.classList.toggle('is-active', i === state.adIndex);
+    });
+    carousel.querySelectorAll('.hero-carousel__nav').forEach((btn) => {
+      btn.style.display = total > 1 ? '' : 'none';
+    });
+    if (opts.restart) startAdRotation();
   }
 
   function startAdRotation() {
     stopAdRotation();
-    if (!state.ads || state.ads.length <= 1) return;
+    const total = heroSlideCount();
+    if (total <= 1) return;
     state.adTimer = setInterval(() => {
       if (document.hidden) return;
-      paintAd((state.adIndex || 0) + 1);
-    }, 4500);
+      setHeroSlide((state.adIndex + 1) % heroSlideCount());
+    }, 5000);
   }
 
-  function renderAd(payload) {
+  function normalizeAds(payload) {
     let ads = [];
     if (Array.isArray(payload)) ads = payload;
     else if (payload && Array.isArray(payload.ads)) ads = payload.ads;
     else if (payload && payload.ad) ads = [payload.ad];
     else if (payload && payload.image_url) ads = [payload];
-    state.ads = ads.filter((a) => a && a.image_url && a.link);
-    paintAd(0);
-    startAdRotation();
+    return ads.filter((a) => a && a.image_url && a.link);
+  }
+
+  function renderAd(payload) {
+    // Keep ads for next profile render; update live carousel only by re-rendering profile.
+    state.ads = normalizeAds(payload);
+    const carousel = document.getElementById('heroCarousel');
+    if (!carousel) return;
+    if (state.view !== 'profile') return;
+    // Re-render profile so the slot is rebuilt with the new ad list.
+    switchView('profile', { silent: true });
+  }
+
+  function bindHeroCarousel() {
+    const carousel = document.getElementById('heroCarousel');
+    const track = document.getElementById('heroTrack');
+    if (!carousel || !track) return;
+    const total = track.children.length;
+    state.adIndex = Math.min(Math.max(0, state.adIndex || 0), Math.max(0, total - 1));
+    setHeroSlide(state.adIndex || 0);
+    if (total <= 1) return;
+
+    carousel.querySelectorAll('[data-hero-dot]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        setHeroSlide(Number(btn.dataset.heroDot || 0), { restart: true });
+      });
+    });
+    carousel.querySelectorAll('[data-hero-nav]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        const dir = Number(btn.dataset.heroNav || 1);
+        setHeroSlide(state.adIndex + dir, { restart: true });
+      });
+    });
+
+    let startX = 0, startY = 0, dx = 0, dragging = false, locked = null;
+    const onDown = (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      dragging = true; locked = null; dx = 0;
+      startX = e.clientX; startY = e.clientY;
+      carousel.classList.add('is-dragging');
+      stopAdRotation();
+    };
+    const onMove = (e) => {
+      if (!dragging) return;
+      const mx = e.clientX - startX;
+      const my = e.clientY - startY;
+      if (locked === null) {
+        if (Math.abs(mx) < 6 && Math.abs(my) < 6) return;
+        locked = Math.abs(mx) > Math.abs(my) ? 'x' : 'y';
+      }
+      if (locked === 'y') return;
+      dx = mx;
+      e.preventDefault();
+      const width = carousel.clientWidth || 1;
+      const pct = (state.adIndex * 100) - (dx / width * 100);
+      track.style.transform = `translateX(-${pct}%)`;
+    };
+    const onUp = () => {
+      if (!dragging) return;
+      dragging = false;
+      carousel.classList.remove('is-dragging');
+      const width = carousel.clientWidth || 1;
+      const threshold = Math.max(40, width * 0.18);
+      if (locked === 'x' && Math.abs(dx) > threshold) {
+        setHeroSlide(state.adIndex + (dx < 0 ? 1 : -1));
+      } else {
+        setHeroSlide(state.adIndex);
+      }
+      dx = 0; locked = null;
+      startAdRotation();
+    };
+
+    carousel.addEventListener('pointerdown', onDown);
+    carousel.addEventListener('pointermove', onMove);
+    carousel.addEventListener('pointerup', onUp);
+    carousel.addEventListener('pointercancel', onUp);
+    carousel.addEventListener('pointerleave', (e) => { if (dragging) onUp(e); });
+
+    carousel.querySelectorAll('img, a').forEach((el) => {
+      el.addEventListener('dragstart', (e) => e.preventDefault());
+    });
   }
 
   async function loadConfig() {
@@ -313,6 +387,7 @@
   async function switchView(name, opts = {}) {
     if (!state.private) return;
     state.view = name;
+    stopAdRotation();
     document.querySelectorAll(".nav__btn").forEach((b) => b.classList.toggle("is-active", b.dataset.view === name));
     if (!opts.silent) view.scrollIntoView({ block: "start" });
     seq += 1;
@@ -322,6 +397,7 @@
       const html = await buildView(name);
       if (my !== seq) return;
       view.innerHTML = html;
+      if (name === "profile") { bindHeroCarousel(); startAdRotation(); }
       if (name === "more" || name === "profile") startTimers();
     } catch (e) {
       if (my !== seq) return;
@@ -341,6 +417,69 @@
   }
 
   // ----------------------------------------------------------------- profile
+  function renderHeroWalletSlide(p, active, premBadge, chatSub) {
+    return `
+      <div class="hero-slide">
+        <div class="hero">
+          <div class="hero__row">
+            <div class="avatar">${esc(initials(state.user.full_name))}</div>
+            <div>
+              <div class="hero__name">${esc(state.user.full_name)}</div>
+              <div class="hero__sub">${esc(chatSub)} ? ${esc(chatLabel())}</div>
+            </div>
+          </div>
+          <div class="hero__bottom">
+            <div class="coin-stack">
+              <span class="coin-stack__label">Balans</span>
+              <div class="coin-stack__value"><span class="coin-stack__icon">??</span>${fmt(p.coins)}</div>
+            </div>
+            <div class="hero__badges">${active}${premBadge}</div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function renderHeroAdSlide(ad) {
+    const title = esc(ad.title || "Hamkor taklif");
+    const href = esc(ad.link || "#");
+    const img = esc(ad.image_url || "");
+    return `
+      <div class="hero-slide">
+        <a class="hero-ad" href="${href}" target="_blank" rel="noopener noreferrer" data-ad-open="1">
+          <img src="${img}" alt="Reklama" loading="lazy">
+          <div class="hero-ad__overlay"></div>
+          <div class="hero-ad__content">
+            <div class="hero-ad__tag">Reklama</div>
+            <div class="hero-ad__title">${title}</div>
+            <div class="hero-ad__cta">Ochish ?</div>
+          </div>
+        </a>
+      </div>`;
+  }
+
+  function renderHeroCarousel(p, active, premBadge, chatSub) {
+    const ads = Array.isArray(state.ads) ? state.ads.filter((a) => a && a.image_url && a.link) : [];
+    const slides = [renderHeroWalletSlide(p, active, premBadge, chatSub)];
+    ads.forEach((ad) => slides.push(renderHeroAdSlide(ad)));
+    const multi = slides.length > 1;
+    const dots = multi ? `
+      <div class="hero-carousel__dots">
+        ${slides.map((_, i) => `<button type="button" class="hero-carousel__dot${i === 0 ? ' is-active' : ''}" data-hero-dot="${i}" aria-label="Slayd ${i + 1}"></button>`).join('')}
+      </div>` : '';
+    const nav = multi ? `
+      <button type="button" class="hero-carousel__nav prev" data-hero-nav="-1" aria-label="Oldingi">?</button>
+      <button type="button" class="hero-carousel__nav next" data-hero-nav="1" aria-label="Keyingi">?</button>
+    ` : '';
+    return `
+      <div class="hero-carousel" id="heroCarousel" aria-label="Profil va reklamalar">
+        <div class="hero-track" id="heroTrack" style="transform:translateX(0%)">
+          ${slides.join('')}
+        </div>
+        ${dots}
+        ${nav}
+      </div>`;
+  }
+
   async function renderProfile() {
     const cid = state.chatId;
     const [pRes, dmRes, premRes] = await Promise.all([
@@ -352,79 +491,57 @@
     const dm = dmRes.stats || {};
     const prem = premRes.premium || {};
     state.private.coins = cid === state.user.id ? p.coins : state.private.coins;
-    const g = state.groups.find((x) => x.chat_id === cid);
-    if (g) g.coins = p.coins;
     paintFromCache();
 
-    const badges = [];
-    if (p.premium) badges.push(`💎 Premium${p.premium_left ? " • " + esc(p.premium_left) : ""}`);
-    if (p.title) badges.push(`👑 ${esc(p.title)}`);
-    if (p.streak >= 3) badges.push(`🔥 ${p.streak} kun`);
-    if (p.donated > 0) badges.push("⭐ VIP qo'llab-quvvatlovchi");
+    const active = p.active_title ? `<span class="badge">?? ${esc(p.active_title)}</span>` : `<span class="badge badge--muted">Sovrin yo'q</span>`;
+    const premBadge = p.premium_until ? `<span class="badge badge--gold">?? Premium</span>` : "";
+    const chatSub = cid === state.user.id ? "Shaxsiy hamyon" : "Guruh hamyoni";
 
-    const stats = [
-      [fmt(p.today), "Bugungi faollik"],
-      [fmt(p.total), "Jami ball"],
-      [String(p.level), "Daraja"],
-      [`${p.achievements_got}/${p.achievements_total}`, "Yutuqlar"],
-      [`${p.streak} kun`, "Streak"],
-      [`${p.day_wins}×`, "Kun faoli"],
-    ];
-    const statHtml = stats.map(([v, k]) => `<div class="stat"><div class="stat__v">${v}</div><div class="stat__k">${k}</div></div>`).join("");
+    const premCta = !p.premium_until ? `
+      <button class="premium-cta" data-act="buy-premium" data-plan="30">
+        <div class="premium-cta__icon">??</div>
+        <div class="premium-cta__text">
+          <div class="premium-cta__title">Premium olish</div>
+          <div class="premium-cta__sub">2x coin ? reklamasiz ? maxsus belgi</div>
+        </div>
+        <div class="premium-cta__price">${fmt(prem.price_30 || 500)} ??</div>
+      </button>` : `
+      <div class="premium-cta is-active">
+        <div class="premium-cta__icon">??</div>
+        <div class="premium-cta__text">
+          <div class="premium-cta__title">Premium faol</div>
+          <div class="premium-cta__sub" data-countdown="${p.premium_until}">Tugaydi: ${fmtLeft(p.premium_until)}</div>
+        </div>
+        <div class="premium-cta__price">?</div>
+      </div>`;
 
-    const gameRows = [];
-    if (p.stats && p.stats !== null) {
-      for (const [kind, val] of Object.entries(p.stats || {})) {
-        if (!val || (!val.plays && !val.wins)) continue;
-        gameRows.push(`<div class="row"><div class="row__main"><div class="row__title">${KIND_NAMES[kind] || esc(kind)}</div>
-          <div class="row__sub">Guruh o'yinlari</div></div><div class="row__val">${val.wins}/${val.plays}</div></div>`);
-      }
-    }
-    for (const [kind, modes] of Object.entries(dm)) {
-      for (const [mode, val] of Object.entries(modes || {})) {
-        if (!val || (!val.plays && !val.wins && !val.draws)) continue;
-        const extra = val.draws ? `, ${val.draws} durang` : "";
-        gameRows.push(`<div class="row"><div class="row__main"><div class="row__title">${KIND_NAMES[kind] || esc(kind)}</div>
-          <div class="row__sub">${MODE_NAMES[mode] || esc(mode)}${extra}</div></div><div class="row__val">${val.wins}/${val.plays}</div></div>`);
-      }
-    }
-
-    const newAch = (p.new_achievements || []).map((a) => `<div class="row"><div class="medal">${a.emoji}</div>
-      <div class="row__main"><div class="row__title">Yangi yutuq: ${esc(a.name)}</div><div class="row__sub">+${a.reward} 🪙 hisobga qo'shildi</div></div></div>`).join("");
-
-    const premiumLine = prem.user && prem.user.active
-      ? `<div class="row"><div class="medal">💎</div><div class="row__main"><div class="row__title">Premium faol</div>
-          <div class="row__sub">${esc(prem.user.left)}</div></div><div class="row__val">✅</div></div>`
-      : `<div class="row"><div class="medal">💎</div><div class="row__main"><div class="row__title">Premium olish</div>
-          <div class="row__sub">${prem.user ? prem.user.stars + " ⭐ / 30 kun" : "Stars orqali"}</div></div>
-          <button class="btn btn--sm btn--gold" data-act="go-more">Ko'rish</button></div>`;
+    const dmBlock = cid === state.user.id ? `
+      <div class="section-head"><h2>Shaxsiy o'yinlar</h2><span class="muted">DM statistikasi</span></div>
+      <div class="stats-grid">
+        ${statCard("??", fmt(dm.wins || 0), "g'alaba")}
+        ${statCard("??", fmt(dm.losses || 0), "mag'lubiyat")}
+        ${statCard("??", fmt(dm.best_streak || 0), "eng yaxshi streak")}
+        ${statCard("??", fmt(dm.mafia_played || 0), "mafia o'yini")}
+      </div>` : `
+      <div class="card" style="text-align:center">
+        <div style="font-size:28px;margin-bottom:6px">??</div>
+        <div style="font-weight:700">Guruh ko'rinishi</div>
+        <div class="muted small" style="margin-top:4px">Guruhda DM statistikasi ko'rinmaydi. Reyting va vazifalar shu guruh bo'yicha.</div>
+      </div>`;
 
     return `
-      <section class="hero">
-        <div class="hero__row">
-          <div class="avatar">${esc(initials(p.name))}</div>
-          <div style="min-width:0">
-            <div class="hero__name">${esc(p.name)}</div>
-            <div class="hero__title">${esc(p.chat_title)}${p.is_private ? " • shaxsiy" : ""}</div>
-            <div class="hero__badges">${badges.map((b) => `<span class="badge">${b}</span>`).join("")}</div>
-          </div>
-        </div>
-        <div class="hero__coins"><b>${fmt(p.coins)}</b><span>🪙 coin</span></div>
-      </section>
+      ${renderHeroCarousel(p, active, premBadge, chatSub)}
 
-      <div class="section-head"><h2>Statistika</h2><span class="muted">/profil bilan bir xil</span></div>
-      <div class="stats-grid">${statHtml}</div>
+      ${premCta}
 
-      ${newAch ? `<div class="section-head"><h2>Yangi yutuqlar</h2></div><div class="list">${newAch}</div>` : ""}
+      <div class="quick-grid">
+        <button class="quick" data-act="open-game"><span class="quick__icon">??</span><span class="quick__label">X-O</span></button>
+        <button class="quick" data-act="open-wheel"><span class="quick__icon">??</span><span class="quick__label">Wheel</span></button>
+        <button class="quick" data-act="open-quests"><span class="quick__icon">??</span><span class="quick__label">Vazifa</span></button>
+        <button class="quick" data-act="open-shop"><span class="quick__icon">???</span><span class="quick__label">Do'kon</span></button>
+      </div>
 
-      <div class="section-head"><h2>O'yin statistikasi</h2><span class="muted">${p.is_private ? "lichka" : "guruh"}</span></div>
-      <div class="list">${gameRows.length ? gameRows.slice(0, 8).join("") : emptyBlock("🎮", "Hali o'yin statistikasi yo'q")}</div>
-
-      <div class="section-head"><h2>Premium</h2></div>
-      <div class="list">${premiumLine}</div>
-
-      <div class="section-head"><h2>Yutuqlar</h2><span class="muted">${p.achievements_got}/${p.achievements_total}</span></div>
-      <button class="btn btn--ghost btn--block" data-act="go-more">🏆 Barcha yutuqlarni ko'rish</button>
+      ${dmBlock}
     `;
   }
 
